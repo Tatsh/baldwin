@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from git import GitCommandError
+
 from baldwin.main import baldwin
 
 if TYPE_CHECKING:
@@ -163,3 +165,73 @@ def test_commit_ignore_binary_untracked_files(runner: CliRunner, mocker: MockerF
     assert len(repo.return_value.index.add.call_args[0][0]) == 1
     assert not repo.return_value.index.remove.called
     assert repo.return_value.index.commit.called
+
+
+def test_commit_no_push_without_config(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('baldwin.lib.Path')
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config', return_value={})
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    repo.return_value.index.diff.return_value = []
+    _mock_anyio_path(mocker, exists=True)
+    result = runner.invoke(baldwin, ('auto-commit',))
+    assert result.exit_code == 0
+    assert not repo.return_value.git.push.called
+
+
+def test_commit_push(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('baldwin.lib.Path')
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config',
+                 return_value={'baldwin': {
+                     'push_remotes': ['origin', 'backup']
+                 }})
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    repo.return_value.index.diff.return_value = []
+    _mock_anyio_path(mocker, exists=True)
+    result = runner.invoke(baldwin, ('auto-commit',))
+    assert result.exit_code == 0
+    assert repo.return_value.git.push.call_args_list == [
+        mocker.call('origin', 'HEAD'), mocker.call('backup', 'HEAD')
+    ]
+
+
+def test_commit_push_failure_tries_all_remotes(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('baldwin.lib.Path')
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config',
+                 return_value={'baldwin': {
+                     'push_remotes': ['origin', 'backup']
+                 }})
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    repo.return_value.index.diff.return_value = []
+    error = GitCommandError('push', 128)
+    repo.return_value.git.push.side_effect = [error, error, error, error, None]
+    sleep = mocker.patch('baldwin.lib.sleep', new=mocker.AsyncMock())
+    _mock_anyio_path(mocker, exists=True)
+    result = runner.invoke(baldwin, ('auto-commit',))
+    assert result.exit_code == 1
+    assert repo.return_value.git.push.call_args_list == [
+        *(mocker.call('origin', 'HEAD'),) * 4,
+        mocker.call('backup', 'HEAD')
+    ]
+    assert sleep.call_args_list == [mocker.call(1), mocker.call(2), mocker.call(4)]
+
+
+def test_commit_push_succeeds_after_retry(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('baldwin.lib.Path')
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config', return_value={'baldwin': {'push_remotes': ['origin']}})
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    repo.return_value.index.diff.return_value = []
+    repo.return_value.git.push.side_effect = [GitCommandError('push', 128), None]
+    sleep = mocker.patch('baldwin.lib.sleep', new=mocker.AsyncMock())
+    _mock_anyio_path(mocker, exists=True)
+    result = runner.invoke(baldwin, ('auto-commit',))
+    assert result.exit_code == 0
+    assert repo.return_value.git.push.call_count == 2
+    sleep.assert_called_once_with(1)

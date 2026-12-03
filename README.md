@@ -81,7 +81,8 @@ been run.
 bw install-units
 ```
 
-This will install a timer that will automatically make a new commit every 6 hours. It does not push.
+This will install a timer that will automatically make a new commit every 6 hours. It only pushes if
+[automatic pushing](#automatic-pushing) is configured.
 
 Keep in mind that systemd units require a full path to the executable, so you must keep the unit
 up-to-date if you move where you install this package. Simply run `bw install-units` again.
@@ -104,6 +105,29 @@ To push, use either of the following:
 
 The above also demonstrates that `bw git`/`hgit` are just frontends to `git` with the correct
 environment applied.
+
+#### Automatic pushing
+
+To push `HEAD` to one or more remotes after every `bw auto-commit`, list them in
+`~/.config/baldwin/config.toml`:
+
+```toml
+[baldwin]
+push_remotes = ['origin']
+```
+
+A failed push is retried 3 times, waiting 1, 2, and 4 seconds between attempts. Every remote is
+attempted. If any push still fails, `bw auto-commit` exits with code 1 after the commit
+has been made, so the systemd unit is marked as failed. The push is retried on the next run even if
+there is nothing new to commit.
+
+Baldwin does not handle credentials. Pushing runs without a terminal, so configure Git so that it
+does not need to prompt, for example with an SSH deploy key that has no passphrase:
+
+```shell
+hgit remote add origin git@github.com:user/home.git
+hgit config core.sshCommand 'ssh -i ~/.ssh/home-deploy-key -o IdentitiesOnly=yes'
+```
 
 ## Formatting
 

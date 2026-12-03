@@ -8,6 +8,7 @@ from bascom import setup_logging
 import click
 
 from .lib import (
+    PushFailed,
     auto_commit as auto_commit_,
     format_,
     git as git_,
@@ -63,9 +64,12 @@ def init(*, debug: bool = False) -> None:
 @click.command(context_settings={'help_option_names': ('-h', '--help')})
 @click.option('-d', '--debug', help='Enable debug logging.', is_flag=True)
 def auto_commit(*, debug: bool = False) -> None:
-    """Automated commit of changed and untracked files."""
+    """Automated commit of changed and untracked files, then push to configured remotes."""  # ruff:ignore[docstring-missing-exception]
     _setup(debug=debug)
-    asyncio.run(auto_commit_())
+    try:
+        asyncio.run(auto_commit_())
+    except PushFailed as e:
+        raise click.Abort from e
 
 
 @click.command(context_settings={'help_option_names': ('-h', '--help')})

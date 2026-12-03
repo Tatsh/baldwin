@@ -1,6 +1,7 @@
 """Baldwin library."""
 from __future__ import annotations
 
+from asyncio import sleep
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import resources
@@ -15,7 +16,7 @@ import os
 import subprocess as sp
 
 from binaryornot.check import is_binary
-from git import Actor, Repo
+from git import Actor, GitCommandError, Repo
 import anyio
 import platformdirs
 import tomlkit
@@ -25,13 +26,27 @@ if TYPE_CHECKING:
 
     from .typing import BaldwinConfigContainer
 
-__all__ = ('RepoInfo', 'auto_commit', 'format_', 'get_config', 'get_git_path', 'get_repo', 'git',
-           'init', 'install_units', 'repo_info', 'set_git_env_vars')
+__all__ = ('PushFailed', 'RepoInfo', 'auto_commit', 'format_', 'get_config', 'get_git_path',
+           'get_repo', 'git', 'init', 'install_units', 'repo_info', 'set_git_env_vars')
 
 log = logging.getLogger(__name__)
 
+
+class PushFailed(Exception):
+    """Raised when pushing to one or more remotes fails."""
+    def __init__(self, remotes: Iterable[str]) -> None:
+        self.remotes = tuple(remotes)
+        """Remotes that could not be pushed to."""
+        super().__init__(f'Failed to push to: {", ".join(self.remotes)}')
+
+
 _MAX_PARALLEL_PRETTIER = max(1, (os.cpu_count() or 1))
 """Upper bound on concurrent Prettier invocations.
+
+:meta hide-value:
+"""
+_PUSH_RETRIES = 3
+"""Number of times a failed push is retried, waiting 1, 2, 4, and so on seconds in between.
 
 :meta hide-value:
 """
@@ -133,7 +148,18 @@ async def _classify_untracked(path: anyio.Path) -> anyio.Path | None:
 
 
 async def auto_commit() -> None:
-    """Automated commit of changed and untracked files."""
+    """
+    Automated commit of changed and untracked files.
+
+    Afterwards, ``HEAD`` is pushed to each remote in the ``push_remotes`` configuration key, even
+    when nothing new was committed, so that a previously failed push is retried. A failed push is
+    retried with exponential back-off.
+
+    Raises
+    ------
+    PushFailed
+        If pushing to any remote still fails after all retries. Every remote is attempted first.
+    """
     repo = get_repo()
     home = anyio.Path(Path.home())
     diff_items = [home / e.a_path for e in repo.index.diff(None) if e.a_path is not None]
@@ -156,6 +182,22 @@ async def auto_commit() -> None:
     if items_to_add or items_to_remove or len(repo.index.diff('HEAD')) > 0:
         repo.index.commit(f'Automatic commit @ {datetime.now(tz=UTC).isoformat()}',
                           committer=Actor('Auto-committer', 'hgit@tat.sh'))
+    failed = []
+    for remote in get_config().get('baldwin', {}).get('push_remotes', ()):
+        for attempt in range(_PUSH_RETRIES + 1):
+            if attempt:
+                log.warning('Retrying push to `%s` in %d s.', remote, 2 ** (attempt - 1))
+                await sleep(2 ** (attempt - 1))
+            log.debug('Pushing to `%s`.', remote)
+            try:
+                repo.git.push(remote, 'HEAD')
+                break
+            except GitCommandError:
+                log.exception('Failed to push to `%s`.', remote)
+        else:
+            failed.append(remote)
+    if failed:
+        raise PushFailed(failed)
 
 
 @dataclass
@@ -320,9 +362,8 @@ async def format_(filenames: Iterable[Path | str] | None = None,
         log.debug('Prettier not found in PATH.')
         return
     with resources.path('baldwin.resources', 'prettier.config.json') as default_config_file:
-        config_file = get_config().get('baldwin', {
-            'prettier_config': str(default_config_file)
-        }).get('prettier_config')
+        config_file = get_config().get('baldwin', {}).get('prettier_config',
+                                                          str(default_config_file))
         prettier_real = await anyio.Path(prettier).resolve(strict=True)
         node_modules_path = await (prettier_real.parent / '../..').resolve(strict=True)
         plugin_modules = ('@prettier/plugin-xml/src/plugin.js', 'prettier-plugin-ini/src/plugin.js',

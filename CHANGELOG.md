@@ -9,6 +9,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `bw auto-commit` pushes `HEAD` to each remote listed in the new `push_remotes` configuration key.
+  A failed push is retried 3 times with exponential back-off. If any push still fails, the command
+  exits with code 1.
+
+### Fixed
+
+- A `[baldwin]` configuration table without `prettier_config` no longer makes `bw format` pass
+  `None` as the Prettier configuration path.
+
 ### Removed
 
 - Support for Python 3.10. Python 3.11 or later is now required.

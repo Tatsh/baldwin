@@ -122,6 +122,27 @@ def test_format(runner: CliRunner, mocker: MockerFixture) -> None:
     assert create.called
 
 
+def test_format_config_without_prettier_config(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('baldwin.lib.Path')
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config', return_value={'baldwin': {'push_remotes': ['origin']}})
+    resources = mocker.patch('baldwin.lib.resources')
+    resources.path.return_value.__enter__.return_value = 'default.json'
+    mocker.patch('baldwin.lib.is_binary', return_value=False)
+    create = mocker.patch('baldwin.lib.asyncio.create_subprocess_exec',
+                          new=mocker.AsyncMock(return_value=_make_fake_process(mocker)))
+    which = mocker.patch('baldwin.lib.which')
+    which.return_value = '/bin/prettier'
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    changed_file = mocker.MagicMock()
+    changed_file.a_path = 'changed1'
+    repo.return_value.index.diff.return_value = [changed_file]
+    _mock_anyio_path(mocker)
+    runner.invoke(baldwin, ('format',))
+    assert create.call_args.args[1:3] == ('--config', 'default.json')
+
+
 def test_format_config_file_exists(runner: CliRunner, mocker: MockerFixture) -> None:
     mocker.patch('baldwin.lib.Path')
     mocker.patch('baldwin.lib.platformdirs.user_data_path')
