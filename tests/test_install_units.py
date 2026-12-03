@@ -22,6 +22,7 @@ def test_install_units(runner: CliRunner, mocker: MockerFixture) -> None:
     service_content = path.return_value.expanduser.return_value.write_text.mock_calls[0].args[0]
     assert 'Type=oneshot' in service_content
     assert 'ExecStart=' in service_content
+    assert 'LoadCredentialEncrypted=baldwin-ssh-key\n' in service_content
     timer_content = path.return_value.expanduser.return_value.write_text.mock_calls[1].args[0]
     assert 'OnCalendar=' in timer_content
     assert 'WantedBy=timers.target' in timer_content

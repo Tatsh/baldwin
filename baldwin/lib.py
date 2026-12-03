@@ -50,6 +50,11 @@ _PUSH_RETRIES = 3
 
 :meta hide-value:
 """
+_SSH_KEY_CREDENTIAL = 'baldwin-ssh-key'
+"""Name of the systemd credential holding the SSH private key used for pushing.
+
+:meta hide-value:
+"""
 
 
 def git(args: Iterable[str]) -> None:
@@ -153,7 +158,8 @@ async def auto_commit() -> None:
 
     Afterwards, ``HEAD`` is pushed to each remote in the ``push_remotes`` configuration key, even
     when nothing new was committed, so that a previously failed push is retried. A failed push is
-    retried with exponential back-off.
+    retried with exponential back-off. When systemd passes the ``baldwin-ssh-key`` credential to the
+    service, SSH uses that key for the push.
 
     Raises
     ------
@@ -182,6 +188,10 @@ async def auto_commit() -> None:
     if items_to_add or items_to_remove or len(repo.index.diff('HEAD')) > 0:
         repo.index.commit(f'Automatic commit @ {datetime.now(tz=UTC).isoformat()}',
                           committer=Actor('Auto-committer', 'hgit@tat.sh'))
+    ssh_env = {}
+    if ((credentials := os.environ.get('CREDENTIALS_DIRECTORY'))
+            and (key := Path(credentials) / _SSH_KEY_CREDENTIAL).is_file()):
+        ssh_env['GIT_SSH_COMMAND'] = f'ssh -i {quote(str(key))} -o IdentitiesOnly=yes'
     failed = []
     for remote in get_config().get('baldwin', {}).get('push_remotes', ()):
         for attempt in range(_PUSH_RETRIES + 1):
@@ -190,7 +200,8 @@ async def auto_commit() -> None:
                 await sleep(2 ** (attempt - 1))
             log.debug('Pushing to `%s`.', remote)
             try:
-                repo.git.push(remote, 'HEAD')
+                with repo.git.custom_environment(**ssh_env):
+                    repo.git.push(remote, 'HEAD')
                 break
             except GitCommandError:
                 log.exception('Failed to push to `%s`.', remote)
@@ -240,6 +251,7 @@ Description=Home directory VCS commit
 [Service]
 Environment=NO_COLOR=1
 ExecStart={bw} auto-commit
+LoadCredentialEncrypted={_SSH_KEY_CREDENTIAL}
 Type=oneshot
 """)
     log.debug('Wrote to `%s`.', service_file)

@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The unit written by `bw install-units` loads the encrypted systemd credential `baldwin-ssh-key`
+  when it exists, and `bw auto-commit` pushes over SSH with that key.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
@@ -19,8 +24,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- AppImages are now called `baldwin-vX.Y.Z` instead of being named after each console script, and
-  no separate AppImage is built for `hgit`. `hgit` is a shortcut for `bw git`.
+- No separate AppImage is built for `hgit`. `hgit` is a shortcut for `bw git`.
 - AppImage icon is converted to PNG, and `.DirIcon` and application directory permissions are
   repaired before packaging.
 

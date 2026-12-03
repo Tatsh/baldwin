@@ -25,6 +25,8 @@ conftest
 coveragerc
 coverallsapp
 crashpad
+creds
+credstore
 ctypes
 dashcam
 dataclasses

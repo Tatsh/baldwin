@@ -121,13 +121,25 @@ attempted. If any push still fails, `bw auto-commit` exits with code 1 after the
 has been made, so the systemd unit is marked as failed. The push is retried on the next run even if
 there is nothing new to commit.
 
-Baldwin does not handle credentials. Pushing runs without a terminal, so configure Git so that it
-does not need to prompt, for example with an SSH deploy key that has no passphrase:
+Pushing runs without a terminal, so Git must not need to prompt for credentials. The unit that
+`bw install-units` writes loads an SSH key stored as the encrypted systemd credential
+`baldwin-ssh-key` when one exists, and pushes over SSH with it. The key never has to be stored
+unencrypted on disk. This needs systemd 256 or later:
 
 ```shell
 hgit remote add origin git@github.com:user/home.git
-hgit config core.sshCommand 'ssh -i ~/.ssh/home-deploy-key -o IdentitiesOnly=yes'
+ssh-keygen -q -t ed25519 -N '' -f "$XDG_RUNTIME_DIR/baldwin-ssh-key"
+mkdir -p ~/.config/credstore.encrypted
+systemd-creds --user encrypt --name=baldwin-ssh-key "$XDG_RUNTIME_DIR/baldwin-ssh-key" \
+  ~/.config/credstore.encrypted/baldwin-ssh-key
+# Add "$XDG_RUNTIME_DIR/baldwin-ssh-key.pub" to the remote as a deploy key with write access.
+shred -u "$XDG_RUNTIME_DIR/baldwin-ssh-key"
+bw install-units
 ```
+
+When the credential is present, it overrides `core.sshCommand`, so put other SSH options, such as
+a pinned `UserKnownHostsFile`, in `~/.ssh/config`. Without the credential, Git uses its normal
+configuration, for example an SSH key with no passphrase set with `hgit config core.sshCommand`.
 
 ## Formatting
 

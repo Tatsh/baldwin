@@ -7,8 +7,11 @@ from git import GitCommandError
 from baldwin.main import baldwin
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from click.testing import CliRunner
     from pytest_mock import MockerFixture
+    import pytest
 
 
 def _mock_anyio_path(mocker: MockerFixture,
@@ -235,3 +238,40 @@ def test_commit_push_succeeds_after_retry(runner: CliRunner, mocker: MockerFixtu
     assert result.exit_code == 0
     assert repo.return_value.git.push.call_count == 2
     sleep.assert_called_once_with(1)
+
+
+def test_commit_push_uses_ssh_key_credential(runner: CliRunner, mocker: MockerFixture,
+                                             monkeypatch: pytest.MonkeyPatch,
+                                             tmp_path: Path) -> None:
+    key = tmp_path / 'baldwin-ssh-key'
+    key.write_text('key')
+    monkeypatch.setenv('CREDENTIALS_DIRECTORY', str(tmp_path))
+    monkeypatch.setenv('HOME', str(tmp_path))
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config', return_value={'baldwin': {'push_remotes': ['origin']}})
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    repo.return_value.index.diff.return_value = []
+    _mock_anyio_path(mocker, exists=True)
+    result = runner.invoke(baldwin, ('auto-commit',))
+    assert result.exit_code == 0
+    repo.return_value.git.custom_environment.assert_called_once_with(
+        GIT_SSH_COMMAND=f'ssh -i {key} -o IdentitiesOnly=yes')
+    repo.return_value.git.push.assert_called_once_with('origin', 'HEAD')
+
+
+def test_commit_push_without_ssh_key_credential(runner: CliRunner, mocker: MockerFixture,
+                                                monkeypatch: pytest.MonkeyPatch,
+                                                tmp_path: Path) -> None:
+    monkeypatch.setenv('CREDENTIALS_DIRECTORY', str(tmp_path))
+    monkeypatch.setenv('HOME', str(tmp_path))
+    mocker.patch('baldwin.lib.platformdirs.user_data_path')
+    mocker.patch('baldwin.lib.get_config', return_value={'baldwin': {'push_remotes': ['origin']}})
+    repo = mocker.patch('baldwin.lib.Repo')
+    repo.return_value.untracked_files = []
+    repo.return_value.index.diff.return_value = []
+    _mock_anyio_path(mocker, exists=True)
+    result = runner.invoke(baldwin, ('auto-commit',))
+    assert result.exit_code == 0
+    repo.return_value.git.custom_environment.assert_called_once_with()
+    repo.return_value.git.push.assert_called_once_with('origin', 'HEAD')
