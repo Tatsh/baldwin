@@ -9,11 +9,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 
 - `bw auto-commit` pushes `HEAD` to each remote listed in the new `push_remotes` configuration key.
   A failed push is retried 3 times with exponential back-off. If any push still fails, the command
   exits with code 1.
+
+### Changed
+
+- AppImages are now called `baldwin-vX.Y.Z` instead of being named after each console script, and
+  no separate AppImage is built for `hgit`. `hgit` is a shortcut for `bw git`.
+- AppImage icon is converted to PNG, and `.DirIcon` and application directory permissions are
+  repaired before packaging.
 
 ### Fixed
 

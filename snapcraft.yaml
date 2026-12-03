@@ -21,7 +21,7 @@ parts:
     python-packages:
       - '.'
     source: 'https://github.com/Tatsh/baldwin.git'
-    source-tag: 'v0.1.0'
+    source-tag: 'v0.2.0'
     stage-packages: []
 platforms:
   amd64:
@@ -31,5 +31,5 @@ platforms:
 source-code: 'https://github.com/Tatsh/baldwin'
 summary: 'Simple tracking of your home directory with easy-to-read diffs.'
 title: 'baldwin'
-version: '0.1.0'
+version: '0.2.0'
 website: 'https://tatsh.github.io/baldwin/'
