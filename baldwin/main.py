@@ -64,7 +64,7 @@ def init(*, debug: bool = False) -> None:
 @click.command(context_settings={'help_option_names': ('-h', '--help')})
 @click.option('-d', '--debug', help='Enable debug logging.', is_flag=True)
 def auto_commit(*, debug: bool = False) -> None:
-    """Automated commit of changed and untracked files, then push to configured remotes."""  # ruff:ignore[undocumented-raised-exception]
+    """Automated commit of changed and untracked files, then push to configured remotes."""  # ruff:ignore[docstring-missing-exception]
     _setup(debug=debug)
     try:
         asyncio.run(auto_commit_())
