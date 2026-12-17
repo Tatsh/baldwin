@@ -99,6 +99,7 @@ monkeypatch
 mscz
 myproject
 mypy
+mypyc
 namedtuples
 noone
 noqa
